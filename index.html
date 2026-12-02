@@ -45,7 +45,7 @@ input[type=number]{background:#12181e;border:1px solid #53606a;border-radius:9px
 #playlist{min-width:0;flex:1;background:#12181e;border:1px solid #53606a;border-radius:9px;padding:10px;color:inherit;font:inherit}
 .playlist-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 #spotifyHost iframe{border:0;border-radius:12px}
-select{font:inherit;margin:0 0 12px;padding:7px;border-radius:8px}
+select{max-width:100%;font:inherit;margin:0 0 12px;padding:7px;border-radius:8px}
 </style>
 <main>
 <header><h1>Intervalltimer</h1><div class="toolbar"><button id="fullscreen" type="button">Helskärm</button></div></header>
@@ -61,6 +61,13 @@ select{font:inherit;margin:0 0 12px;padding:7px;border-radius:8px}
 <form id="settings">
 <h2>Ställ in passet</h2>
 <fieldset id="times">
+<label class="label" for="preset">Färdiga pass</label>
+<select id="preset">
+<option value="">Eget pass</option>
+<option value="tabata">Tabata · 8 × 20 s / 10 s</option>
+<option value="four">4×4 · 4 × 4 min / 1 min</option>
+<option value="circuit">Cirkelfys · 8 × 45 s / 15 s</option>
+</select>
 <label class="label" for="rounds">Antal rundor</label>
 <input id="rounds" type="number" min="1" max="999" step="1" value="8" required>
 <div style="height:14px"></div>
@@ -185,7 +192,7 @@ source.addEventListener('change', () => {
 function selectTrack(index) {
   trackIndex = index;
   trackLoaded = true;
-  music.src = "musik/lat-" + (index + 1) + ".mp3";
+  music.src = "./lat-" + (index + 1) + ".mp3";
   byId('track').textContent = trackNames[index];
 }
 
@@ -255,8 +262,22 @@ function render(now = performance.now()) {
   byId('times').disabled = phase === 'work' || phase === 'rest';
   byId('reset').disabled = phase === 'ready';
 }
+const presets = {
+  tabata: {rounds: 8, workMin: 0, workSec: 20, restMin: 0, restSec: 10},
+  four: {rounds: 4, workMin: 4, workSec: 0, restMin: 1, restSec: 0},
+  circuit: {rounds: 8, workMin: 0, workSec: 45, restMin: 0, restSec: 15}
+};
+const preset = byId('preset');
+preset.addEventListener('change', () => {
+  const values = presets[preset.value];
+  if (!values) return;
+  for (const [id, value] of Object.entries(values)) byId(id).value = value;
+  reset();
+});
 form.addEventListener('input', event => {
-  if (event.target.id === 'musicEnabled' || (phase !== 'ready' && phase !== 'done')) return;
+  if (!byId('times').contains(event.target) || event.target === preset ||
+      (phase !== 'ready' && phase !== 'done')) return;
+  preset.value = '';
   reset();
 });
 form.addEventListener('submit', event => {
