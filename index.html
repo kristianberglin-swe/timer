@@ -383,7 +383,9 @@ async function playVoiceCue(nextPhase) {
 
 const music = new Audio();
 const musicEnabled = byId('musicEnabled');
-let trackIndex = 0;
+let trackIndex;
+let openingTrack;
+let trackQueue = [];
 let trackLoaded = false;
 let selectedFiles = [];
 let trackObjectUrl;
@@ -461,9 +463,24 @@ source.addEventListener('change', () => {
 
 byId('musicFiles').addEventListener('change', event => {
   selectedFiles = Array.from(event.target.files);
-  selectTrack(0);
+  openingTrack = undefined;
+  rewindMusic();
+  musicNotice.hidden = true;
   syncMusic();
 });
+
+function shuffleTracks(avoidFirst) {
+  const count = selectedFiles.length || trackNames.length;
+  trackQueue = Array.from({length: count}, (_, index) => index);
+  for (let index = count - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [trackQueue[index], trackQueue[other]] = [trackQueue[other], trackQueue[index]];
+  }
+  if (count > 1 && trackQueue[count - 1] === avoidFirst) {
+    const other = Math.floor(Math.random() * (count - 1));
+    [trackQueue[count - 1], trackQueue[other]] = [trackQueue[other], trackQueue[count - 1]];
+  }
+}
 
 function selectTrack(index) {
   const file = selectedFiles[index];
@@ -489,7 +506,11 @@ function syncMusic() {
     music.pause();
     return;
   }
-  if (!trackLoaded) selectTrack(trackIndex);
+  if (!trackLoaded) {
+    shuffleTracks(openingTrack);
+    openingTrack = trackQueue.pop();
+    selectTrack(openingTrack);
+  }
   const trackSource = music.src;
   music.play().then(() => {
     if (music.src !== trackSource || source.value !== 'local' || !wantsMusic()) return;
@@ -511,13 +532,15 @@ function syncMusic() {
 function rewindMusic() {
   syncSpotify(false);
   music.pause();
-  if (trackLoaded && trackIndex !== 0) selectTrack(0);
-  else if (trackLoaded) music.currentTime = 0;
+  if (trackLoaded) music.currentTime = 0;
+  trackLoaded = false;
   byId('track').hidden = true;
 }
 
 music.addEventListener('ended', () => {
-  selectTrack((trackIndex + 1) % (selectedFiles.length || trackNames.length));
+  if (!trackLoaded) return;
+  if (!trackQueue.length) shuffleTracks(trackIndex);
+  selectTrack(trackQueue.pop());
   syncMusic();
 });
 musicEnabled.addEventListener('change', syncMusic);
