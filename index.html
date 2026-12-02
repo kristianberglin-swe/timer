@@ -327,6 +327,7 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 </div>
 <p id="track" hidden></p>
 <p id="musicNotice" role="status" hidden></p>
+<button type="button" id="retrySpotify" hidden>Starta Spotify</button>
 <p id="notice" role="status" hidden></p>
 <button type="button" class="exit" id="exit">Avsluta helskärm</button>
 </section>
@@ -343,6 +344,9 @@ const setupSteps = ['stepWorkout', 'stepMusic', 'stepVoice'].map(byId);
 let setupStep = 0;
 
 function showSetupStep(step) {
+  if (setupStep === 1 && step !== 1 && spotifyReady && source.value === 'spotify') {
+    spotify.pause();
+  }
   setupStep = step;
   setupSteps.forEach((section, index) => { section.hidden = index !== step; });
   byId('stepLabel').textContent = 'Steg ' + (step + 1) + ' av ' + setupSteps.length;
@@ -662,17 +666,40 @@ function activeTracks() {
 void loadPublishedMixes();
 const spotifyStatus = byId('spotifyStatus');
 let spotifyApi, spotify, spotifyReady = false, spotifyWanted = false;
-let spotifyLoadTimer;
+let spotifyLoadTimer, spotifyStartTimer;
+let spotifyRequest = 0;
+let pendingSpotifyId;
+let spotifyHasPlayed = false;
+const retrySpotify = byId('retrySpotify');
 
 function wantsMusic() {
   return phase === 'work' && startedAt !== null;
 }
 
+function requestSpotifyPlayback() {
+  clearTimeout(spotifyStartTimer);
+  retrySpotify.hidden = true;
+  if (spotifyHasPlayed) spotify.resume();
+  else spotify.play();
+  spotifyStartTimer = setTimeout(() => {
+    if (spotifyWanted && wantsMusic()) retrySpotify.hidden = false;
+  }, 2500);
+}
+
+retrySpotify.addEventListener('click', () => {
+  if (spotifyReady && spotifyWanted && wantsMusic()) requestSpotifyPlayback();
+});
+
 function syncSpotify(play) {
   if (!spotifyReady || spotifyWanted === play) return;
   spotifyWanted = play;
-  if (play) spotify.resume();
-  else spotify.pause();
+  if (play) {
+    requestSpotifyPlayback();
+  } else {
+    clearTimeout(spotifyStartTimer);
+    retrySpotify.hidden = true;
+    spotify.pause();
+  }
 }
 
 function loadPlaylist() {
@@ -682,9 +709,15 @@ function loadPlaylist() {
     return;
   }
   if (!spotifyApi) {
-    spotifyStatus.textContent = 'Spotify kunde inte nås. Ladda om sidan med internetanslutning.';
+    pendingSpotifyId = match[1];
+    spotifyStatus.textContent = 'Ansluter till Spotify …';
     return;
   }
+  createSpotifyPlayer(match[1]);
+}
+
+function createSpotifyPlayer(id) {
+  const request = ++spotifyRequest;
   spotifyStatus.textContent = 'Laddar spellistan …';
   clearTimeout(spotifyLoadTimer);
   spotifyLoadTimer = setTimeout(() => {
@@ -692,28 +725,45 @@ function loadPlaylist() {
   }, 12000);
   spotifyReady = false;
   spotifyWanted = false;
+  spotifyHasPlayed = false;
+  clearTimeout(spotifyStartTimer);
+  retrySpotify.hidden = true;
   spotify?.destroy();
   const host = byId('spotifyHost');
   const player = document.createElement('div');
   host.replaceChildren(player);
-  spotifyApi.createController(player, {width:'100%', height:352, uri:'spotify:playlist:' + match[1]}, controller => {
+  spotifyApi.createController(player, {width:'100%', height:352, uri:'spotify:playlist:' + id}, controller => {
+    if (request !== spotifyRequest) {
+      controller.destroy();
+      return;
+    }
     spotify = controller;
     controller.addListener('ready', () => {
-      if (spotify !== controller) return;
+      if (request !== spotifyRequest || spotify !== controller) return;
       clearTimeout(spotifyLoadTimer);
       spotifyReady = true;
-      spotifyStatus.textContent = 'Spellistan är laddad. Gå vidare med Nästa.';
+      spotifyStatus.textContent = 'Spellistan är laddad. Tryck gärna på ▶ i Spotify-spelaren för att provspela, eller gå vidare med Nästa.';
       syncMusic();
     });
     controller.addListener('playback_update', event => {
-      if (spotify === controller && event.data.isPaused === false &&
-          (source.value !== 'spotify' || !wantsMusic())) controller.pause();
+      if (request !== spotifyRequest || event.data.isPaused !== false) return;
+      if (!event.data.isBuffering) {
+        spotifyHasPlayed = true;
+        clearTimeout(spotifyStartTimer);
+        retrySpotify.hidden = true;
+      }
+      const previewing = !form.hidden && setupStep === 1;
+      if (source.value !== 'spotify' || (!previewing && !wantsMusic())) controller.pause();
     });
   });
 }
 
 window.onSpotifyIframeApiReady = api => {
   spotifyApi = api;
+  if (pendingSpotifyId) {
+    createSpotifyPlayer(pendingSpotifyId);
+    pendingSpotifyId = undefined;
+  }
 };
 const spotifyScript = document.createElement('script');
 spotifyScript.src = 'https://open.spotify.com/embed/iframe-api/v1';
@@ -737,6 +787,7 @@ function refreshMusicSelection() {
 }
 
 source.addEventListener('change', () => {
+  if (source.value !== 'spotify' && spotifyReady) spotify.pause();
   byId('spotifyPanel').hidden = source.value !== 'spotify';
   byId('mixMusic').hidden = source.value !== 'mix';
   refreshMusicSelection();
@@ -903,6 +954,10 @@ form.addEventListener('submit', event => {
   if (!form.hidden) {
     if (setupStep === 0 && !readSettings()) {
       form.reportValidity();
+      return;
+    }
+    if (setupStep === 1 && source.value === 'spotify' && !spotifyReady) {
+      spotifyStatus.textContent = 'Vänta tills spellistan är laddad eller välj en annan musikkälla.';
       return;
     }
     if (setupStep < setupSteps.length - 1) {
