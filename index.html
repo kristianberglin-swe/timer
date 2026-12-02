@@ -48,16 +48,59 @@ header::before {
   transform: skewX(-10deg);
 }
 h1, h2, .status {
+  font-family: Impact, "Arial Narrow", system-ui, sans-serif;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+h1 { margin: 0; font-size: clamp(1.35rem, 5vw, 2.85rem); line-height: 1 }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 16px }
+.screen, form, #spotifyPanel {
+  min-width: 0;
+  background: rgb(20 23 20 / 94%);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 13%),
+    inset 0 -3px 0 rgb(0 0 0 / 35%), 0 8px 18px rgb(0 0 0 / 40%);
+}
+.screen {
+  --accent: var(--lime);
+  --surface: #1b2217d9;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  min-height: 450px;
+  padding: clamp(18px, 4vw, 50px);
+  border-top: 4px solid var(--accent);
+  background:
+    radial-gradient(ellipse at 50% 20%, var(--surface), rgb(12 14 12 / 94%) 84%),
+    var(--carbon) center / cover no-repeat,
+    #121512;
+}
+.screen[data-phase="work"] { --accent: #cfff58; --surface: #2b3c18d9 }
+.screen[data-phase="rest"] { --accent: #ffba68; --surface: #3b291ad9 }
+.screen[data-phase="done"] { --accent: #9af4c3; --surface: #183527d9 }
+.status {
+  font-weight: 900;
+  text-transform: uppercase;
   justify-self: center;
   max-width: 100%;
   margin: 0;
   padding: .38em 1.05em;
   border: 1px solid rgb(255 255 255 / 48%);
   border-radius: 999px;
-  background: linear-gradient(160deg, rgb(255 255 255 / 36%), transparent 58%, rgb(0 0 0 / 19%)), var(--accent);
-  box-shadow: inset 0 1px 3px rgb(255 255 255 / 35%), 0 .22em .55em rgb(0 0 0 / 47%),
-    0 0 .75em color-mix(in srgb, var(--accent) 45%, transparent);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 55%), transparent 48%, rgb(0 0 0 / 19%)),
+    var(--accent);
+  box-shadow: inset 0 2px 2px rgb(255 255 255 / 58%),
+    inset 0 -3px 4px rgb(0 0 0 / 22%),
+    0 .11em 0 #465032,
+    0 .21em 0 #252b1c,
+    0 .3em .44em rgb(0 0 0 / 62%),
+    0 0 .78em color-mix(in srgb, var(--accent) 45%, transparent);
   color: #141810;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 46%);
   font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
   font-style: italic;
   line-height: 1.08;
@@ -74,8 +117,10 @@ h1, h2, .status {
   letter-spacing: -.055em;
   line-height: 1.06;
   transform: skewX(-5deg);
-  text-shadow: 0 .032em .055em rgb(0 0 0 / 78%),
-    0 0 .32em color-mix(in srgb, var(--accent) 39%, transparent);
+  --digit-depth: 0 .012em 0 #bbc3b6, 0 .024em 0 #929c8c,
+    0 .036em 0 #626e5e, 0 .048em 0 #3b4738, 0 .065em .07em rgb(0 0 0 / 78%);
+  text-shadow: var(--digit-depth),
+    0 0 .32em color-mix(in srgb, var(--accent) 42%, transparent);
 }
 .stats {
   width: 100%;
@@ -90,6 +135,7 @@ h1, h2, .status {
 #round {
   flex: 0 0 100%;
   color: var(--accent);
+  text-shadow: 0 2px 0 #293427, 0 4px 7px rgb(0 0 0 / 70%);
   font-size: clamp(1.75rem, 4vw, 3.25rem);
   line-height: 1.12;
   letter-spacing: .025em;
@@ -158,7 +204,7 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 .screen:fullscreen { border: 0; border-radius: 0; padding: clamp(16px, 5vw, 100px) }
 .screen[data-countdown] .clock {
   color: var(--accent);
-  text-shadow: 0 0 .24em var(--accent);
+  text-shadow: var(--digit-depth), 0 0 .24em var(--accent);
 }
 .screen[data-countdown] {
   box-shadow: inset 0 0 0 5px var(--accent);
@@ -175,7 +221,7 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
   50% { box-shadow: none }
 }
 @keyframes countdown-clock {
-  50% { color: #f5f7f1; text-shadow: none }
+  50% { color: #f7fbf4; text-shadow: var(--digit-depth) }
 }
 .screen:fullscreen .clock { font-size: min(15vw, 36vh) }
 .screen:fullscreen .status { font-size: min(7vw, 12vh) }
