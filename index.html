@@ -147,6 +147,8 @@ progress::-webkit-progress-bar { background: #363e32 }
 progress::-webkit-progress-value { background: var(--accent) }
 progress::-moz-progress-bar { background: var(--accent) }
 .actions { justify-content: center }
+.jump-actions { margin-top: 8px }
+.jump-actions button { min-width: 88px }
 button {
   font: inherit;
   font-weight: 800;
@@ -247,7 +249,13 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <div class="clock" id="clock" role="timer">00:45</div>
 <div class="stats"><span id="round">Runda 1 / 8</span><span id="total">Totalt kvar 07:10</span></div>
 <progress id="progress" value="0" max="1" aria-label="Andel av passet genomförd"></progress>
-<div class="actions"><button type="submit" form="settings" class="primary" id="toggle">Starta</button><button type="button" id="reset" disabled>Nollställ</button></div>
+<div class="actions">
+<button type="submit" form="settings" class="primary" id="toggle">Starta</button><button type="button" id="reset" disabled>Nollställ</button>
+</div>
+<div class="actions jump-actions">
+<button type="button" id="skipBack" aria-label="Hoppa 10 sekunder bakåt" disabled>« 10 s</button>
+<button type="button" id="skipForward" aria-label="Hoppa 10 sekunder framåt" disabled>10 s »</button>
+</div>
 <button type="button" class="exit" id="exit">Avsluta helskärm</button>
 </section>
 <form id="settings">
@@ -552,6 +560,8 @@ function render(now = performance.now()) {
   byId('toggle').textContent = startedAt !== null ? 'Frys timern' : phase === 'done' ? 'Starta om' : phase === 'ready' ? 'Starta' : 'Fortsätt';
   byId('times').disabled = phase === 'work' || phase === 'rest';
   byId('reset').disabled = phase === 'ready';
+  byId('skipBack').disabled = phase === 'ready';
+  byId('skipForward').disabled = phase === 'ready' || phase === 'done';
 }
 const presets = {
   tabata: {rounds: 8, workMin: 0, workSec: 20, restMin: 0, restSec: 10},
@@ -608,6 +618,18 @@ function reset() {
   settings = readSettings();
   render();
 }
+function skipSeconds(seconds) {
+  if (!settings || phase === 'ready') return;
+  const now = performance.now();
+  const running = startedAt !== null;
+  const passed = elapsed + (running ? (now - startedAt) / 1000 : 0);
+  elapsed = Math.max(0, Math.min(settings.total, passed + seconds));
+  if (running) startedAt = now;
+  render(now);
+}
+
+byId('skipBack').addEventListener('click', () => skipSeconds(-10));
+byId('skipForward').addEventListener('click', () => skipSeconds(10));
 byId('reset').addEventListener('click', reset);
 byId('fullscreen').hidden = !document.fullscreenEnabled;
 byId('fullscreen').addEventListener('click', async () => {
