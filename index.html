@@ -41,6 +41,11 @@ input[type=number]{background:#12181e;border:1px solid #53606a;border-radius:9px
 .exit{display:none;margin:12px auto 0}
 .screen:fullscreen .exit{display:block}
 @media(max-width:720px){.layout{grid-template-columns:1fr}.clock{font-size:clamp(3rem,15vw,7rem)}}
+#spotifyPanel{margin-top:16px;padding:18px;border:1px solid #343d46;border-radius:20px;background:#1a2229}
+#playlist{min-width:0;flex:1;background:#12181e;border:1px solid #53606a;border-radius:9px;padding:10px;color:inherit;font:inherit}
+.playlist-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#spotifyHost iframe{border:0;border-radius:12px}
+select{font:inherit;margin:0 0 12px;padding:7px;border-radius:8px}
 </style>
 <main>
 <header><h1>Intervalltimer</h1><div class="toolbar"><button id="fullscreen" type="button">Helskärm</button></div></header>
@@ -68,10 +73,22 @@ input[type=number]{background:#12181e;border:1px solid #53606a;border-radius:9px
 <label>Sekunder<input id="restSec" type="number" min="0" max="59" step="1" value="10" required></label>
 </div></fieldset>
 </fieldset>
-<label class="sound"><input type="checkbox" id="sound" checked> Ljud vid fasbyte</label>
+<label class="label" for="source">Musikkälla</label>
+<select id="source"><option value="local">Mina låtar</option><option value="spotify">Spotify</option></select>
+<label class="sound"><input type="checkbox" id="musicEnabled" checked> Musik under KÖR</label>
+<p id="track" hidden></p>
 <p id="notice" role="status" hidden></p>
 </form>
 </div>
+<section id="spotifyPanel" aria-label="Spotify" hidden>
+<label class="label" for="playlist">Spotify-spellista</label>
+<div class="playlist-row">
+<input id="playlist" type="url" aria-describedby="spotifyStatus" placeholder="Klistra in en Spotify-länk">
+<button id="loadPlaylist" type="button">Ladda spellista</button>
+</div>
+<p id="spotifyStatus" role="status">Klistra in en länk och välj Ladda spellista.</p>
+<div id="spotifyHost"></div>
+</section>
 </main>
 <script>
 'use strict';
@@ -80,7 +97,7 @@ const form = byId('settings');
 const screen = byId('screen');
 const workSeconds = byId('workSec');
 const format = seconds => [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
-let settings, phase = 'ready', round = 1, elapsed = 0, startedAt = null, audio;
+let settings, phase = 'ready', round = 1, elapsed = 0, startedAt = null;
 function readSettings() {
   const work = 60 * byId('workMin').valueAsNumber + workSeconds.valueAsNumber;
   const rest = 60 * byId('restMin').valueAsNumber + byId('restSec').valueAsNumber;
@@ -89,27 +106,127 @@ function readSettings() {
   if (!form.checkValidity()) return;
   return {work, rest, rounds, total: work * rounds + rest * (rounds - 1)};
 }
-function beep(next) {
-  if (!audio || !byId('sound').checked || audio.state !== 'running') return;
-  const frequencies = next === 'done' ? [660, 880] : [next === 'rest' ? 450 : 880];
-  frequencies.forEach((frequency, index) => {
-    const start = audio.currentTime + index * 0.18;
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.frequency.value = frequency;
-    oscillator.connect(gain).connect(audio.destination);
-    gain.gain.setValueAtTime(0.16, start);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
-    oscillator.start(start);
-    oscillator.stop(start + 0.17);
+const trackNames = ["Kutluhan Tekin - Voodoo People - Rave Mix", "Low Steppa, Jewel Kid - The Roller", "Mark Lower, LEFTI - Paradisco - Edit", "Max Styler, GENESI - See You Sweat", "Rnbstylerz - Like Wooh Wooh - Radio Edit", "U.S.U.R.A. - Open Your Mind"];
+const music = new Audio();
+const musicEnabled = byId('musicEnabled');
+let trackIndex = 0;
+let trackLoaded = false;
+
+const source = byId('source');
+const spotifyStatus = byId('spotifyStatus');
+let spotifyApi, spotify, spotifyReady = false, spotifyWanted = false;
+let spotifyLoadTimer;
+
+function wantsMusic() {
+  return phase === 'work' && startedAt !== null && musicEnabled.checked;
+}
+
+function syncSpotify(play) {
+  if (!spotifyReady || spotifyWanted === play) return;
+  spotifyWanted = play;
+  if (play) spotify.resume();
+  else spotify.pause();
+}
+
+function loadPlaylist() {
+  const match = byId('playlist').value.trim().match(/^https:\/\/open\.spotify\.com\/playlist\/([A-Za-z0-9]{22})(?:[/?#].*)?$/);
+  if (!match) {
+    spotifyStatus.textContent = 'Klistra in en länk till en Spotify-spellista.';
+    return;
+  }
+  if (!spotifyApi) {
+    spotifyStatus.textContent = 'Spotify kunde inte nås. Ladda om sidan med internetanslutning.';
+    return;
+  }
+  spotifyStatus.textContent = 'Laddar spellistan …';
+  clearTimeout(spotifyLoadTimer);
+  spotifyLoadTimer = setTimeout(() => {
+    spotifyStatus.textContent = 'Spotify svarar inte. Prova att ladda spellistan igen.';
+  }, 12000);
+  spotifyReady = false;
+  spotifyWanted = false;
+  spotify?.destroy();
+  const host = byId('spotifyHost');
+  const player = document.createElement('div');
+  host.replaceChildren(player);
+  spotifyApi.createController(player, {width:'100%', height:352, uri:'spotify:playlist:' + match[1]}, controller => {
+    spotify = controller;
+    controller.addListener('ready', () => {
+      if (spotify !== controller) return;
+      clearTimeout(spotifyLoadTimer);
+      spotifyReady = true;
+      spotifyStatus.textContent = 'Spellistan är laddad. Tryck på Starta vid timern.';
+      syncMusic();
+    });
+    controller.addListener('playback_update', event => {
+      if (spotify === controller && event.data.isPaused === false &&
+          (source.value !== 'spotify' || !wantsMusic())) controller.pause();
+    });
   });
 }
+
+window.onSpotifyIframeApiReady = api => {
+  spotifyApi = api;
+};
+const spotifyScript = document.createElement('script');
+spotifyScript.src = 'https://open.spotify.com/embed/iframe-api/v1';
+spotifyScript.async = true;
+spotifyScript.onerror = () => {
+  spotifyStatus.textContent = 'Spotify kunde inte laddas. De inbyggda låtarna kan spelas offline.';
+};
+document.head.append(spotifyScript);
+byId('loadPlaylist').addEventListener('click', loadPlaylist);
+source.addEventListener('change', () => {
+  byId('spotifyPanel').hidden = source.value !== 'spotify';
+  byId('track').hidden = true;
+  syncMusic();
+});
+
+function selectTrack(index) {
+  trackIndex = index;
+  trackLoaded = true;
+  music.src = "musik/lat-" + (index + 1) + ".mp3";
+  byId('track').textContent = trackNames[index];
+}
+
+function syncMusic() {
+  const playing = wantsMusic();
+  syncSpotify(playing && source.value === 'spotify');
+  if (source.value === 'spotify') {
+    music.pause();
+    return;
+  }
+  if (!playing) {
+    music.pause();
+    return;
+  }
+  if (!trackLoaded) selectTrack(trackIndex);
+  byId('track').hidden = false;
+  music.play().catch(error => {
+    if (error.name === 'AbortError' || phase !== 'work' || startedAt === null) return;
+    byId('notice').hidden = false;
+    byId('notice').textContent = 'Musiken kunde inte starta. Frys timern och tryck på Fortsätt.';
+  });
+}
+
+function rewindMusic() {
+  syncSpotify(false);
+  music.pause();
+  if (trackLoaded && trackIndex !== 0) selectTrack(0);
+  else if (trackLoaded) music.currentTime = 0;
+  byId('track').hidden = true;
+}
+
+music.addEventListener('ended', () => {
+  selectTrack((trackIndex + 1) % trackNames.length);
+  syncMusic();
+});
+musicEnabled.addEventListener('change', syncMusic);
 function render(now = performance.now()) {
   const active = startedAt !== null;
   const passed = elapsed + (active ? (now - startedAt) / 1000 : 0);
   let remaining = 0;
   let next = phase;
-  const previousRound = round;
   if (phase === 'ready') {
     remaining = settings?.work ?? 0;
   } else if (passed >= settings.total) {
@@ -123,8 +240,9 @@ function render(now = performance.now()) {
     next = inRound < settings.work ? 'work' : 'rest';
     remaining = (next === 'work' ? settings.work : cycle) - inRound;
   }
-  if (next !== phase || round !== previousRound) beep(next);
+  const phaseChanged = next !== phase;
   phase = next;
+  if (phaseChanged) syncMusic();
   screen.dataset.phase = phase;
   const label = {ready:'REDO', work:'KÖR', rest:'PAUS', done:'KLART'}[phase];
   const status = active || phase === 'ready' || phase === 'done' ? label : label + ' · FRYST';
@@ -138,7 +256,7 @@ function render(now = performance.now()) {
   byId('reset').disabled = phase === 'ready';
 }
 form.addEventListener('input', event => {
-  if (event.target.id === 'sound' || (phase !== 'ready' && phase !== 'done')) return;
+  if (event.target.id === 'musicEnabled' || (phase !== 'ready' && phase !== 'done')) return;
   reset();
 });
 form.addEventListener('submit', event => {
@@ -151,22 +269,18 @@ form.addEventListener('submit', event => {
     if (phase === 'ready' || phase === 'done') {
       settings = readSettings();
       if (!settings) { form.reportValidity(); return; }
+      rewindMusic();
       phase = 'work';
       elapsed = 0;
       round = 1;
     }
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (Audio && byId('sound').checked) {
-      try {
-        audio ??= new Audio();
-        audio.resume().catch(() => {});
-      } catch {}
-    }
     startedAt = now;
   }
   render(now);
+  syncMusic();
 });
 function reset() {
+  rewindMusic();
   phase = 'ready';
   elapsed = 0;
   startedAt = null;
