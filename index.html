@@ -559,27 +559,42 @@ async function loadPublishedMixes() {
   const owner = match[1];
   const repo = window.location.pathname.split('/')[1] || owner + '.github.io';
   if (!/^[a-z0-9_.-]+$/i.test(repo)) return;
-  const contents = 'https://api.github.com/repos/' + owner + '/' + repo + '/contents/';
+  if (owner === 'kristianberglin-swe' && repo === 'timer') {
+    publishedMixes.PARTY = [
+      'Fireball-feat-John-Ryan.mp3',
+      'Gonna-Make-You-Sweat-Everybody-Dance-Now-feat-Freedom-Williams.mp3',
+      'Groove-Is-in-the-Heart.mp3',
+      'Pump-It-Up.mp3',
+      'Sexy-And-I-Know-It.mp3',
+      'Show-Me-Love.mp3',
+      'The-Power.mp3'
+    ].map(filename => ({
+      name: filename.slice(0, -4).replace(/[-_]/g, ' '),
+      path: './party/' + encodeURIComponent(filename)
+    }));
+  }
+  const endpoint = 'https://api.github.com/repos/' + owner + '/' + repo + '/git/trees/main?recursive=1';
+  try {
+    const response = await fetch(endpoint, {cache: 'no-cache'});
+    if (!response.ok) return;
+    const result = await response.json();
+    if (result.truncated || !Array.isArray(result.tree)) return;
 
-  await Promise.all(Object.entries(mixes).map(async ([name, fallback]) => {
-    const folder = name.toLowerCase();
-    try {
-      const response = await fetch(contents + folder, {cache: 'no-cache'});
-      if (!response.ok) return;
-      const entries = await response.json();
-      if (!Array.isArray(entries)) return;
+    for (const [name, fallback] of Object.entries(mixes)) {
+      const prefix = name.toLowerCase() + '/';
       const titles = new Map(fallback.map(track => [track.path, track.name]));
-      publishedMixes[name] = entries
-        .filter(entry => entry.type === 'file' && /\.mp3$/i.test(entry.name))
-        .map(entry => {
-          const path = './' + folder + '/' + encodeURIComponent(entry.name);
-          const title = titles.get(path) ?? entry.name.slice(0, -4).replace(/[-_]/g, ' ');
-          return {name: title, path};
+      publishedMixes[name] = result.tree
+        .filter(entry => entry.type === 'blob' && entry.path.startsWith(prefix))
+        .map(entry => entry.path.slice(prefix.length))
+        .filter(filename => !filename.includes('/') && /\.mp3$/i.test(filename))
+        .map(filename => {
+          const path = './' + prefix + encodeURIComponent(filename);
+          return {name: titles.get(path) ?? filename.slice(0, -4).replace(/[-_]/g, ' '), path};
         });
-    } catch {
-      // The bundled list is available if GitHub cannot be reached.
     }
-  }));
+  } catch {
+    // Use the available track list if the repository cannot be read.
+  }
 }
 
 function activeTracks() {
