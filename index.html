@@ -242,6 +242,16 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 .voice-choice { min-height: 48px; font-weight: 750 }
 .setup-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px }
 #editSetup { display: block; margin: 14px auto 0 }
+#spotifyPlayer {
+  width: min(100%, 630px);
+  margin: 16px auto 0;
+  padding: clamp(12px, 3vw, 22px);
+  background: #171d17;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+#spotifyPlayerHint { margin-top: 0 }
+#retrySpotify { justify-self: center }
 </style>
 <main>
 <header><h1>Intervalltimer</h1><div class="toolbar" id="timerToolbar" hidden><button id="fullscreen" type="button">Helskärm</button></div></header>
@@ -299,7 +309,6 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <button id="loadPlaylist" type="button">Ladda spellista</button>
 </div>
 <p id="spotifyStatus" role="status">Välj en spellista ovan eller klistra in din egen länk.</p>
-<div id="spotifyHost"></div>
 </section>
 </section>
 <section id="stepVoice" hidden>
@@ -327,13 +336,17 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 </div>
 <p id="track" hidden></p>
 <p id="musicNotice" role="status" hidden></p>
-<button type="button" id="retrySpotify" hidden>Starta Spotify</button>
+<button type="button" id="retrySpotify" aria-controls="spotifyPlayer" hidden>Visa Spotify-spelaren</button>
 <p id="notice" role="status" hidden></p>
 <button type="button" class="exit" id="exit">Avsluta helskärm</button>
 </section>
 <button type="button" id="editSetup">Ändra pass och ljud</button>
 </div>
 </div>
+<section id="spotifyPlayer" aria-label="Spotify-spelare" hidden>
+<p id="spotifyPlayerHint" class="step-hint">Tryck på ▶ i Spotify-spelaren för att starta musiken.</p>
+<div id="spotifyHost"></div>
+</section>
 </main>
 <script>
 'use strict';
@@ -348,6 +361,7 @@ function showSetupStep(step) {
     spotify.pause();
   }
   setupStep = step;
+  updateSpotifyPlayerVisibility();
   setupSteps.forEach((section, index) => { section.hidden = index !== step; });
   byId('stepLabel').textContent = 'Steg ' + (step + 1) + ' av ' + setupSteps.length;
   byId('previousStep').hidden = step === 0;
@@ -671,6 +685,13 @@ let spotifyRequest = 0;
 let pendingSpotifyId;
 let spotifyHasPlayed = false;
 const retrySpotify = byId('retrySpotify');
+const spotifyPlayer = byId('spotifyPlayer');
+let showSpotifyDuringPass = false;
+
+function updateSpotifyPlayerVisibility() {
+  const relevantStep = form.hidden ? showSpotifyDuringPass : setupStep === 1;
+  spotifyPlayer.hidden = source.value !== 'spotify' || !spotifyReady || !relevantStep;
+}
 
 function wantsMusic() {
   return phase === 'work' && startedAt !== null;
@@ -686,8 +707,12 @@ function requestSpotifyPlayback() {
   }, 2500);
 }
 
-retrySpotify.addEventListener('click', () => {
-  if (spotifyReady && spotifyWanted && wantsMusic()) requestSpotifyPlayback();
+retrySpotify.addEventListener('click', async () => {
+  if (!spotifyReady || !spotifyWanted || !wantsMusic()) return;
+  showSpotifyDuringPass = true;
+  updateSpotifyPlayerVisibility();
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  spotifyPlayer.scrollIntoView({block: 'nearest'});
 });
 
 function syncSpotify(play) {
@@ -725,6 +750,7 @@ function createSpotifyPlayer(id) {
   }, 12000);
   spotifyReady = false;
   spotifyWanted = false;
+  updateSpotifyPlayerVisibility();
   spotifyHasPlayed = false;
   clearTimeout(spotifyStartTimer);
   retrySpotify.hidden = true;
@@ -742,6 +768,7 @@ function createSpotifyPlayer(id) {
       if (request !== spotifyRequest || spotify !== controller) return;
       clearTimeout(spotifyLoadTimer);
       spotifyReady = true;
+      updateSpotifyPlayerVisibility();
       spotifyStatus.textContent = 'Spellistan är laddad. Tryck gärna på ▶ i Spotify-spelaren för att provspela, eller gå vidare med Nästa.';
       syncMusic();
     });
@@ -790,6 +817,7 @@ source.addEventListener('change', () => {
   if (source.value !== 'spotify' && spotifyReady) spotify.pause();
   byId('spotifyPanel').hidden = source.value !== 'spotify';
   byId('mixMusic').hidden = source.value !== 'mix';
+  updateSpotifyPlayerVisibility();
   refreshMusicSelection();
 });
 mix.addEventListener('change', refreshMusicSelection);
@@ -965,6 +993,7 @@ form.addEventListener('submit', event => {
       return;
     }
     form.hidden = true;
+    updateSpotifyPlayerVisibility();
     byId('timerView').hidden = false;
     byId('timerToolbar').hidden = false;
     byId('status').focus();
@@ -998,6 +1027,8 @@ form.addEventListener('submit', event => {
   syncMusic();
 });
 function reset() {
+  showSpotifyDuringPass = false;
+  updateSpotifyPlayerVisibility();
   stopVoiceCue();
   rewindMusic();
   phase = 'ready';
