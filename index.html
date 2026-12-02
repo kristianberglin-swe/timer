@@ -430,6 +430,32 @@ const mixes = {
       "name": "The Message Extended Version",
       "path": "./hiphop/The-Message-Extended-Version.mp3"
     }
+  ],
+  "TECHNO": [
+    {
+      "name": "Ice Cold Edit",
+      "path": "./techno/Ice-Cold-Edit.mp3"
+    },
+    {
+      "name": "Turn Over",
+      "path": "./techno/Turn-Over.mp3"
+    },
+    {
+      "name": "The Original Theme from Blade 2016 Remaster",
+      "path": "./techno/The-Original-Theme-from-Blade-2016-Remaster.mp3"
+    },
+    {
+      "name": "Never Forget",
+      "path": "./techno/Never-Forget(1).mp3"
+    },
+    {
+      "name": "Welcome To Real Life",
+      "path": "./techno/Welcome-To-Real-Life.mp3"
+    },
+    {
+      "name": "Energy Flash",
+      "path": "./techno/Energy-Flash.mp3"
+    }
   ]
 };
 const voiceClips = {
@@ -521,9 +547,42 @@ for (const name of Object.keys(mixes)) {
   mix.append(option);
 }
 
-function activeTracks() {
-  return mixes[mix.value];
+const publishedMixes = {};
+let playbackTracks;
+
+async function loadPublishedMixes() {
+  const match = /^([a-z0-9-]+)\.github\.io$/i.exec(window.location.hostname);
+  if (!match) return;
+  const owner = match[1];
+  const repo = window.location.pathname.split('/')[1] || owner + '.github.io';
+  if (!/^[a-z0-9_.-]+$/i.test(repo)) return;
+  const contents = 'https://api.github.com/repos/' + owner + '/' + repo + '/contents/';
+
+  await Promise.all(Object.entries(mixes).map(async ([name, fallback]) => {
+    const folder = name.toLowerCase();
+    try {
+      const response = await fetch(contents + folder, {cache: 'no-cache'});
+      if (!response.ok) return;
+      const entries = await response.json();
+      if (!Array.isArray(entries)) return;
+      const titles = new Map(fallback.map(track => [track.path, track.name]));
+      publishedMixes[name] = entries
+        .filter(entry => entry.type === 'file' && /\.mp3$/i.test(entry.name))
+        .map(entry => {
+          const path = './' + folder + '/' + encodeURIComponent(entry.name);
+          const title = titles.get(path) ?? entry.name.slice(0, -4).replace(/[-_]/g, ' ');
+          return {name: title, path};
+        });
+    } catch {
+      // The bundled list is available if GitHub cannot be reached.
+    }
+  }));
 }
+
+function activeTracks() {
+  return playbackTracks ?? publishedMixes[mix.value] ?? mixes[mix.value];
+}
+void loadPublishedMixes();
 const spotifyStatus = byId('spotifyStatus');
 let spotifyApi, spotify, spotifyReady = false, spotifyWanted = false;
 let spotifyLoadTimer;
@@ -636,6 +695,13 @@ function syncMusic() {
     return;
   }
   if (!trackLoaded) {
+    playbackTracks = activeTracks();
+    if (!playbackTracks.length) {
+      playbackTracks = undefined;
+      musicNotice.textContent = 'Mixen saknar MP3-filer.';
+      musicNotice.hidden = false;
+      return;
+    }
     shuffleTracks(openingTrack);
     openingTrack = trackQueue.pop();
     selectTrack(openingTrack);
@@ -651,7 +717,7 @@ function syncMusic() {
     byId('track').hidden = true;
     musicNotice.textContent = error.name === 'NotAllowedError'
       ? 'Webbläsaren blockerade uppspelningen. Frys timern och tryck på Fortsätt.'
-      : 'Låten kunde inte laddas. Kontrollera att låten ligger i rätt mapp (house eller hiphop) bredvid index.html.';
+      : 'Låten kunde inte laddas. Kontrollera att låten ligger i rätt mapp (house, hiphop eller techno) bredvid index.html.';
     musicNotice.hidden = false;
   });
 }
@@ -661,6 +727,7 @@ function rewindMusic() {
   music.pause();
   if (trackLoaded) music.currentTime = 0;
   trackLoaded = false;
+  playbackTracks = undefined;
   byId('track').hidden = true;
 }
 
