@@ -188,6 +188,8 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 #spotifyPanel { margin-top: 16px }
 #playlist { min-width: 180px; flex: 1 }
 .playlist-row { display: flex; flex-wrap: wrap; gap: 8px }
+.spotify-presets { display: grid; gap: 8px; margin-bottom: 16px }
+.spotify-presets button { text-align: left }
 #spotifyHost iframe { border: 0; border-radius: 8px }
 [hidden] { display: none !important }
 :focus-visible { outline: 3px solid #9de7ff; outline-offset: 3px }
@@ -285,12 +287,18 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <select id="mix"></select>
 </div>
 <section id="spotifyPanel" aria-label="Spotify" hidden>
-<label class="label" for="playlist">Spotify-spellista</label>
+<div class="label" id="spotifyPresetsLabel">DJ Berras spellistor</div>
+<div class="spotify-presets" id="spotifyPresets" role="group" aria-labelledby="spotifyPresetsLabel">
+<button type="button" data-playlist="5JO69p3k3h6QvfbyxTgdc5">DJ Berra Funky House</button>
+<button type="button" data-playlist="33sZzxuQoGOglaaoWua6u0">DJ Berra House Party</button>
+<button type="button" data-playlist="3TcftZmJIjX9eylXpgNARL">DJ Berra Lounge House</button>
+</div>
+<label class="label" for="playlist">Egen Spotify-länk</label>
 <div class="playlist-row">
 <input id="playlist" type="text" inputmode="url" aria-describedby="spotifyStatus" placeholder="Klistra in en Spotify-länk">
 <button id="loadPlaylist" type="button">Ladda spellista</button>
 </div>
-<p id="spotifyStatus" role="status">Klistra in en länk och välj Ladda spellista.</p>
+<p id="spotifyStatus" role="status">Välj en spellista ovan eller klistra in din egen länk.</p>
 <div id="spotifyHost"></div>
 </section>
 </section>
@@ -560,18 +568,69 @@ async function loadPublishedMixes() {
   const repo = window.location.pathname.split('/')[1] || owner + '.github.io';
   if (!/^[a-z0-9_.-]+$/i.test(repo)) return;
   if (owner === 'kristianberglin-swe' && repo === 'timer') {
-    publishedMixes.PARTY = [
-      'Fireball-feat-John-Ryan.mp3',
-      'Gonna-Make-You-Sweat-Everybody-Dance-Now-feat-Freedom-Williams.mp3',
-      'Groove-Is-in-the-Heart.mp3',
-      'Pump-It-Up.mp3',
-      'Sexy-And-I-Know-It.mp3',
-      'Show-Me-Love.mp3',
-      'The-Power.mp3'
-    ].map(filename => ({
-      name: filename.slice(0, -4).replace(/[-_]/g, ' '),
-      path: './party/' + encodeURIComponent(filename)
-    }));
+    const knownFiles = {
+      "HOUSE": [
+        "Morenita.mp3",
+        "One-Your-Name-Radio-Edit.mp3",
+        "lat-1.mp3",
+        "lat-2.mp3",
+        "lat-3.mp3",
+        "lat-4.mp3",
+        "lat-5.mp3",
+        "lat-6.mp3"
+      ],
+      "HIPHOP": [
+        "California-Love-Original-Version.mp3",
+        "Family-Affair.mp3",
+        "How-Gee.mp3",
+        "Hypnotize-2014-Remaster.mp3",
+        "Ice-Ice-Baby.mp3",
+        "Jump-Around-30-Years-Remaster.mp3",
+        "Push-It.mp3",
+        "Rappers-Delight.mp3",
+        "So-What-Cha-Want.mp3",
+        "The-Message-Extended-Version.mp3"
+      ],
+      "TECHNO": [
+        "Energy-Flash.mp3",
+        "Ice-Cold-Edit.mp3",
+        "Never-Forget(1).mp3",
+        "The-Original-Theme-from-Blade-2016-Remaster.mp3",
+        "Turn-Over.mp3",
+        "Welcome-To-Real-Life.mp3"
+      ],
+      "DANCE": [
+        "Billie-Jean.mp3",
+        "Dancing-on-My-Own.mp3",
+        "Don-t-Stop-The-Music.mp3",
+        "Hung-Up.mp3",
+        "Poker-Face.mp3",
+        "SexyBack.mp3",
+        "Umbrella.mp3"
+      ],
+      "PARTY": [
+        "Fireball-feat-John-Ryan.mp3",
+        "Gonna-Make-You-Sweat-Everybody-Dance-Now-feat-Freedom-Williams.mp3",
+        "Groove-Is-in-the-Heart.mp3",
+        "Pump-It-Up.mp3",
+        "Sexy-And-I-Know-It.mp3",
+        "Show-Me-Love.mp3",
+        "The-Power.mp3"
+      ],
+      "FUNKYHOUSE": [
+        "Blondes Have More Funk.mp3",
+        "Superheavy Funk (Funky Mix).mp3",
+        "Who Is He - Claptone Remix.mp3"
+      ]
+    };
+    for (const [name, files] of Object.entries(knownFiles)) {
+      const prefix = './' + name.toLowerCase() + '/';
+      const titles = new Map(mixes[name].map(track => [track.path, track.name]));
+      publishedMixes[name] = files.map(filename => {
+        const path = prefix + encodeURIComponent(filename);
+        return {name: titles.get(path) ?? filename.slice(0, -4).replace(/[-_]/g, ' '), path};
+      });
+    }
   }
   const endpoint = 'https://api.github.com/repos/' + owner + '/' + repo + '/git/trees/main?recursive=1';
   try {
@@ -643,7 +702,7 @@ function loadPlaylist() {
       if (spotify !== controller) return;
       clearTimeout(spotifyLoadTimer);
       spotifyReady = true;
-      spotifyStatus.textContent = 'Spellistan är laddad. Tryck på Starta vid timern.';
+      spotifyStatus.textContent = 'Spellistan är laddad. Gå vidare med Nästa.';
       syncMusic();
     });
     controller.addListener('playback_update', event => {
@@ -664,6 +723,12 @@ spotifyScript.onerror = () => {
 };
 document.head.append(spotifyScript);
 byId('loadPlaylist').addEventListener('click', loadPlaylist);
+for (const button of byId('spotifyPresets').querySelectorAll('button[data-playlist]')) {
+  button.addEventListener('click', () => {
+    byId('playlist').value = 'https://open.spotify.com/playlist/' + button.dataset.playlist;
+    loadPlaylist();
+  });
+}
 function refreshMusicSelection() {
   openingTrack = undefined;
   rewindMusic();
