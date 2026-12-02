@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intervalltimer</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#101419;color:#f2f6f7}
+body{margin:0}
+main{width:min(1120px,94%);margin:clamp(18px,5vh,60px) auto}
+header,.toolbar,.stats,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(1.7rem,4vw,2.6rem);letter-spacing:-.05em;margin:0}
+.layout{display:grid;grid-template-columns: minmax(0,1fr) 300px;gap:18px;margin-top:20px}
+.screen,form{border-radius:24px;border:1px solid #343d46;background:#1a2229;padding:clamp(16px,3vw,30px)}
+.screen{text-align:center;--accent:#a7becd}
+.screen[data-phase="work"]{--accent:#a4f077;background:#15251c;border-color:#416a47}
+.screen[data-phase="rest"]{--accent:#ffd386;background:#2c2317;border-color:#725434}
+.status{color:var(--accent);font-weight:900;font-size:clamp(2rem,7vw,5rem);letter-spacing:.07em;margin:0}
+.clock{font-size:clamp(3.2rem,11vw,9rem);line-height:1.04;font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:-.07em;margin:8px 0 16px}
+.stats{color:#d8e1e6;font-variant-numeric:tabular-nums}
+progress{display:block;width:100%;height:9px;appearance:none;border:0;border-radius:20px;overflow:hidden;background:#4b5051;margin:20px 0;accent-color:var(--accent)}
+progress::-webkit-progress-bar{background:#4b5051}
+progress::-webkit-progress-value{background:var(--accent)}
+progress::-moz-progress-bar{background:var(--accent)}
+.actions{justify-content:center}
+button{font:inherit;font-weight:700;color:inherit;background:#303b45;border:1px solid #505d68;border-radius:11px;padding:10px 15px;cursor:pointer}
+.primary{min-width:132px;color:#112210;background:#a4f077;border-color:#a4f077}
+button:disabled{opacity:.45;cursor:default}
+h2{font-size:1.25rem;margin:0 0 16px}
+fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
+legend,.label{font-weight:700;margin-bottom:6px;display:block}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fields label{font-size:.85rem;color:#d0dbe1}
+input[type=number]{background:#12181e;border:1px solid #53606a;border-radius:9px;width:100%;padding:8px;color:inherit;font:inherit;margin-top:4px}
+.sound{display:flex;align-items:center;gap:7px}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #82cfff;outline-offset:3px}
+.screen:fullscreen{border:0;border-radius:0;display:grid;align-content:center;padding:clamp(15px,5vw,120px)}
+.screen:fullscreen .clock{font-size:min(19vw,43vh)}
+.screen:fullscreen .status{font-size:min(10vw,20vh)}
+.exit{display:none;margin:12px auto 0}
+.screen:fullscreen .exit{display:block}
+@media(max-width:720px){.layout{grid-template-columns:1fr}.clock{font-size:clamp(3rem,15vw,7rem)}}
+</style>
+<main>
+<header><h1>Intervalltimer</h1><div class="toolbar"><button id="fullscreen" type="button">Helskärm</button></div></header>
+<div class="layout">
+<section class="screen" id="screen" data-phase="ready" aria-label="Timer">
+<p class="status" id="status" aria-live="polite">REDO</p>
+<div class="clock" id="clock" role="timer">00:45</div>
+<div class="stats"><span id="round">Runda 1 / 8</span><span id="total">Totalt kvar 07:10</span></div>
+<progress id="progress" value="0" max="1" aria-label="Andel av passet genomförd"></progress>
+<div class="actions"><button type="submit" form="settings" class="primary" id="toggle">Starta</button><button type="button" id="reset" disabled>Nollställ</button></div>
+<button type="button" class="exit" id="exit">Avsluta helskärm</button>
+</section>
+<form id="settings">
+<h2>Ställ in passet</h2>
+<fieldset id="times">
+<label class="label" for="rounds">Antal rundor</label>
+<input id="rounds" type="number" min="1" max="999" step="1" value="8" required>
+<div style="height:14px"></div>
+<fieldset><legend>Kör per runda</legend><div class="fields">
+<label>Minuter<input id="workMin" type="number" min="0" max="999" step="1" value="0" required></label>
+<label>Sekunder<input id="workSec" type="number" min="0" max="59" step="1" value="45" required></label>
+</div></fieldset>
+<fieldset><legend>Paus mellan rundor</legend><div class="fields">
+<label>Minuter<input id="restMin" type="number" min="0" max="999" step="1" value="0" required></label>
+<label>Sekunder<input id="restSec" type="number" min="0" max="59" step="1" value="10" required></label>
+</div></fieldset>
+</fieldset>
+<label class="sound"><input type="checkbox" id="sound" checked> Ljud vid fasbyte</label>
+<p id="notice" role="status" hidden></p>
+</form>
+</div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const form = byId('settings');
+const screen = byId('screen');
+const workSeconds = byId('workSec');
+const format = seconds => [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
+let settings, phase = 'ready', round = 1, elapsed = 0, startedAt = null, audio;
+function readSettings() {
+  const work = 60 * byId('workMin').valueAsNumber + workSeconds.valueAsNumber;
+  const rest = 60 * byId('restMin').valueAsNumber + byId('restSec').valueAsNumber;
+  const rounds = byId('rounds').valueAsNumber;
+  workSeconds.setCustomValidity(work === 0 ? 'Körtiden måste vara minst en sekund.' : '');
+  if (!form.checkValidity()) return;
+  return {work, rest, rounds, total: work * rounds + rest * (rounds - 1)};
+}
+function beep(next) {
+  if (!audio || !byId('sound').checked || audio.state !== 'running') return;
+  const frequencies = next === 'done' ? [660, 880] : [next === 'rest' ? 450 : 880];
+  frequencies.forEach((frequency, index) => {
+    const start = audio.currentTime + index * 0.18;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.frequency.value = frequency;
+    oscillator.connect(gain).connect(audio.destination);
+    gain.gain.setValueAtTime(0.16, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+    oscillator.start(start);
+    oscillator.stop(start + 0.17);
+  });
+}
+function render(now = performance.now()) {
+  const active = startedAt !== null;
+  const passed = elapsed + (active ? (now - startedAt) / 1000 : 0);
+  let remaining = 0;
+  let next = phase;
+  const previousRound = round;
+  if (phase === 'ready') {
+    remaining = settings?.work ?? 0;
+  } else if (passed >= settings.total) {
+    next = 'done';
+    startedAt = null;
+    elapsed = settings.total;
+  } else {
+    const cycle = settings.work + settings.rest;
+    round = Math.floor(passed / cycle) + 1;
+    const inRound = passed - (round - 1) * cycle;
+    next = inRound < settings.work ? 'work' : 'rest';
+    remaining = (next === 'work' ? settings.work : cycle) - inRound;
+  }
+  if (next !== phase || round !== previousRound) beep(next);
+  phase = next;
+  screen.dataset.phase = phase;
+  const label = {ready:'REDO', work:'KÖR', rest:'PAUS', done:'KLART'}[phase];
+  const status = active || phase === 'ready' || phase === 'done' ? label : label + ' · FRYST';
+  if (byId('status').textContent !== status) byId('status').textContent = status;
+  byId('clock').textContent = format(Math.ceil(remaining));
+  byId('round').textContent = settings ? 'Runda ' + (phase === 'done' ? settings.rounds : round) + ' / ' + settings.rounds : 'Runda –';
+  byId('total').textContent = settings ? 'Totalt kvar ' + format(Math.max(0, Math.ceil(settings.total - passed))) : 'Totalt kvar –';
+  byId('progress').value = settings ? Math.min(1, passed / settings.total) : 0;
+  byId('toggle').textContent = startedAt !== null ? 'Frys timern' : phase === 'done' ? 'Starta om' : phase === 'ready' ? 'Starta' : 'Fortsätt';
+  byId('times').disabled = phase === 'work' || phase === 'rest';
+  byId('reset').disabled = phase === 'ready';
+}
+form.addEventListener('input', event => {
+  if (event.target.id === 'sound' || (phase !== 'ready' && phase !== 'done')) return;
+  reset();
+});
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const now = performance.now();
+  if (startedAt !== null) {
+    elapsed += (now - startedAt) / 1000;
+    startedAt = null;
+  } else {
+    if (phase === 'ready' || phase === 'done') {
+      settings = readSettings();
+      if (!settings) { form.reportValidity(); return; }
+      phase = 'work';
+      elapsed = 0;
+      round = 1;
+    }
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (Audio && byId('sound').checked) {
+      try {
+        audio ??= new Audio();
+        audio.resume().catch(() => {});
+      } catch {}
+    }
+    startedAt = now;
+  }
+  render(now);
+});
+function reset() {
+  phase = 'ready';
+  elapsed = 0;
+  startedAt = null;
+  round = 1;
+  settings = readSettings();
+  render();
+}
+byId('reset').addEventListener('click', reset);
+byId('fullscreen').hidden = !document.fullscreenEnabled;
+byId('fullscreen').addEventListener('click', async () => {
+  try { await screen.requestFullscreen(); }
+  catch {
+    byId('notice').hidden = false;
+    byId('notice').textContent = 'Helskärm gick inte att öppna i den här webbläsaren.';
+  }
+});
+byId('exit').addEventListener('click', () => document.exitFullscreen());
+reset();
+setInterval(() => { if (startedAt !== null) render(); }, 50);
+</script>
+</html>
