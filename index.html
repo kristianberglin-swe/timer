@@ -184,17 +184,6 @@ input[type=number] { margin-top: 4px }
 select { margin: 0 0 12px }
 .sound { display: flex; align-items: center; gap: 8px; min-height: 32px }
 input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
-#localMusic { margin-bottom: 12px }
-#musicFiles { width: 100%; max-width: 100%; font: inherit; font-size: .85rem }
-#musicFiles::file-selector-button {
-  background: #252b23;
-  color: inherit;
-  border: 1px solid #485344;
-  border-radius: 6px;
-  padding: 8px;
-  margin-right: 6px;
-  cursor: pointer;
-}
 #track, #notice, #musicNotice, #spotifyStatus { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere }
 #spotifyPanel { margin-top: 16px }
 #playlist { min-width: 180px; flex: 1 }
@@ -261,14 +250,16 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <h2 tabindex="-1">Välj pass</h2>
 <fieldset id="times">
 <label class="label" for="preset">Färdiga pass</label>
-<select id="preset">
-<option value="">Eget pass</option>
+<select id="preset" required>
+<option value="" selected disabled>Välj ett pass</option>
 <option value="tabata">Tabata · 8 × 20 s / 10 s</option>
-<option value="four">4×4 · 4 × 4 min / 1 min</option>
+<option value="four">Norska intervaller</option>
 <option value="circuit">Cirkelfys · 8 × 45 s / 15 s</option>
 <option value="stationsFour">Stationer 4 x 8</option>
 <option value="stationsFive">Stationer 5 x 5</option>
+<option value="custom">Skapa eget pass</option>
 </select>
+<div id="customTimes" hidden>
 <label class="label" for="rounds">Antal rundor</label>
 <input id="rounds" type="number" min="1" max="999" step="1" value="8" required>
 <fieldset><legend>Kör per runda</legend><div class="fields">
@@ -279,6 +270,7 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <label>Minuter<input id="restMin" type="number" min="0" max="999" step="1" value="0" required></label>
 <label>Sekunder<input id="restSec" type="number" min="0" max="59" step="1" value="10" required></label>
 </div></fieldset>
+</div>
 </fieldset>
 </section>
 <section id="stepMusic" hidden>
@@ -286,17 +278,11 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <label class="label" for="source">Musik under KÖR</label>
 <select id="source">
 <option value="mix">Färdiga mixar</option>
-<option value="local">Mina låtar</option>
 <option value="spotify">Spotify</option>
-<option value="none">Ingen musik</option>
 </select>
 <div id="mixMusic">
 <label class="label" for="mix">Välj mix</label>
 <select id="mix"></select>
-</div>
-<div id="localMusic" hidden>
-<label class="label" for="musicFiles">Välj MP3-filer</label>
-<input id="musicFiles" type="file" accept=".mp3,audio/mpeg" multiple>
 </div>
 <section id="spotifyPanel" aria-label="Spotify" hidden>
 <label class="label" for="playlist">Spotify-spellista</label>
@@ -380,69 +366,69 @@ const mixes = {
   "HOUSE": [
     {
       "name": "Kutluhan Tekin - Voodoo People - Rave Mix",
-      "path": "./musik/lat-1.mp3"
+      "path": "./house/lat-1.mp3"
     },
     {
       "name": "Low Steppa, Jewel Kid - The Roller",
-      "path": "./musik/lat-2.mp3"
+      "path": "./house/lat-2.mp3"
     },
     {
       "name": "Mark Lower, LEFTI - Paradisco - Edit",
-      "path": "./musik/lat-3.mp3"
+      "path": "./house/lat-3.mp3"
     },
     {
       "name": "Max Styler, GENESI - See You Sweat",
-      "path": "./musik/lat-4.mp3"
+      "path": "./house/lat-4.mp3"
     },
     {
       "name": "Rnbstylerz - Like Wooh Wooh - Radio Edit",
-      "path": "./musik/lat-5.mp3"
+      "path": "./house/lat-5.mp3"
     },
     {
       "name": "U.S.U.R.A. - Open Your Mind",
-      "path": "./musik/lat-6.mp3"
+      "path": "./house/lat-6.mp3"
     }
   ],
   "HIPHOP": [
     {
       "name": "How Gee",
-      "path": "./musik/hiphop/How-Gee.mp3"
+      "path": "./hiphop/How-Gee.mp3"
     },
     {
       "name": "So What Cha Want",
-      "path": "./musik/hiphop/So-What-Cha-Want.mp3"
+      "path": "./hiphop/So-What-Cha-Want.mp3"
     },
     {
       "name": "California Love Original Version",
-      "path": "./musik/hiphop/California-Love-Original-Version.mp3"
+      "path": "./hiphop/California-Love-Original-Version.mp3"
     },
     {
       "name": "Ice Ice Baby",
-      "path": "./musik/hiphop/Ice-Ice-Baby.mp3"
+      "path": "./hiphop/Ice-Ice-Baby.mp3"
     },
     {
       "name": "Push It",
-      "path": "./musik/hiphop/Push-It.mp3"
+      "path": "./hiphop/Push-It.mp3"
     },
     {
       "name": "Family Affair",
-      "path": "./musik/hiphop/Family-Affair.mp3"
+      "path": "./hiphop/Family-Affair.mp3"
     },
     {
       "name": "Hypnotize 2014 Remaster",
-      "path": "./musik/hiphop/Hypnotize-2014-Remaster.mp3"
+      "path": "./hiphop/Hypnotize-2014-Remaster.mp3"
     },
     {
       "name": "Rappers Delight",
-      "path": "./musik/hiphop/Rappers-Delight.mp3"
+      "path": "./hiphop/Rappers-Delight.mp3"
     },
     {
       "name": "Jump Around 30 Years Remaster",
-      "path": "./musik/hiphop/Jump-Around-30-Years-Remaster.mp3"
+      "path": "./hiphop/Jump-Around-30-Years-Remaster.mp3"
     },
     {
       "name": "The Message Extended Version",
-      "path": "./musik/hiphop/The-Message-Extended-Version.mp3"
+      "path": "./hiphop/The-Message-Extended-Version.mp3"
     }
   ]
 };
@@ -524,8 +510,6 @@ let trackIndex;
 let openingTrack;
 let trackQueue = [];
 let trackLoaded = false;
-let selectedFiles = [];
-let trackObjectUrl;
 const musicNotice = byId('musicNotice');
 
 const source = byId('source');
@@ -538,14 +522,14 @@ for (const name of Object.keys(mixes)) {
 }
 
 function activeTracks() {
-  return source.value === 'mix' ? mixes[mix.value] : selectedFiles;
+  return mixes[mix.value];
 }
 const spotifyStatus = byId('spotifyStatus');
 let spotifyApi, spotify, spotifyReady = false, spotifyWanted = false;
 let spotifyLoadTimer;
 
 function wantsMusic() {
-  return phase === 'work' && startedAt !== null && source.value !== 'none';
+  return phase === 'work' && startedAt !== null;
 }
 
 function syncSpotify(play) {
@@ -599,7 +583,7 @@ const spotifyScript = document.createElement('script');
 spotifyScript.src = 'https://open.spotify.com/embed/iframe-api/v1';
 spotifyScript.async = true;
 spotifyScript.onerror = () => {
-  spotifyStatus.textContent = 'Spotify kunde inte laddas. Du kan välja MP3-filer under Mina låtar.';
+  spotifyStatus.textContent = 'Spotify kunde inte laddas. Du kan välja en färdig mix.';
 };
 document.head.append(spotifyScript);
 byId('loadPlaylist').addEventListener('click', loadPlaylist);
@@ -612,16 +596,10 @@ function refreshMusicSelection() {
 
 source.addEventListener('change', () => {
   byId('spotifyPanel').hidden = source.value !== 'spotify';
-  byId('localMusic').hidden = source.value !== 'local';
   byId('mixMusic').hidden = source.value !== 'mix';
   refreshMusicSelection();
 });
 mix.addEventListener('change', refreshMusicSelection);
-
-byId('musicFiles').addEventListener('change', event => {
-  selectedFiles = Array.from(event.target.files);
-  refreshMusicSelection();
-});
 
 function shuffleTracks(avoidFirst) {
   const count = activeTracks().length;
@@ -638,12 +616,9 @@ function shuffleTracks(avoidFirst) {
 
 function selectTrack(index) {
   const track = activeTracks()[index];
-  const previousUrl = trackObjectUrl;
-  trackObjectUrl = source.value === 'local' ? URL.createObjectURL(track) : undefined;
   trackIndex = index;
   trackLoaded = true;
-  music.src = trackObjectUrl ?? track.path;
-  if (previousUrl) URL.revokeObjectURL(previousUrl);
+  music.src = track.path;
   byId('track').textContent = track.name;
   byId('track').hidden = true;
   musicNotice.hidden = true;
@@ -660,11 +635,6 @@ function syncMusic() {
     music.pause();
     return;
   }
-  if (!activeTracks().length) {
-    musicNotice.textContent = 'Välj MP3-filer under Mina låtar.';
-    musicNotice.hidden = false;
-    return;
-  }
   if (!trackLoaded) {
     shuffleTracks(openingTrack);
     openingTrack = trackQueue.pop();
@@ -672,18 +642,16 @@ function syncMusic() {
   }
   const trackSource = music.src;
   music.play().then(() => {
-    if (music.src !== trackSource || (source.value !== 'local' && source.value !== 'mix') || !wantsMusic()) return;
+    if (music.src !== trackSource || source.value !== 'mix' || !wantsMusic()) return;
     byId('track').hidden = false;
     musicNotice.hidden = true;
   }).catch(error => {
     if (error.name === 'AbortError' || music.src !== trackSource ||
-        (source.value !== 'local' && source.value !== 'mix') || !wantsMusic()) return;
+        source.value !== 'mix' || !wantsMusic()) return;
     byId('track').hidden = true;
     musicNotice.textContent = error.name === 'NotAllowedError'
       ? 'Webbläsaren blockerade uppspelningen. Frys timern och tryck på Fortsätt.'
-      : source.value === 'local'
-        ? 'Den valda filen kunde inte spelas. Prova att välja en annan MP3-fil.'
-        : 'Låten kunde inte laddas. Lägg mappen musik bredvid index.html.';
+      : 'Låten kunde inte laddas. Kontrollera att låten ligger i rätt mapp (house eller hiphop) bredvid index.html.';
     musicNotice.hidden = false;
   });
 }
@@ -759,15 +727,15 @@ const presets = {
 };
 const preset = byId('preset');
 preset.addEventListener('change', () => {
-  const values = presets[preset.value];
-  if (!values) return;
-  for (const [id, value] of Object.entries(values)) byId(id).value = value;
+  byId('customTimes').hidden = preset.value !== 'custom';
+  for (const [id, value] of Object.entries(presets[preset.value] ?? {})) {
+    byId(id).value = value;
+  }
   reset();
 });
 form.addEventListener('input', event => {
   if (!byId('times').contains(event.target) || event.target === preset ||
       (phase !== 'ready' && phase !== 'done')) return;
-  preset.value = '';
   reset();
 });
 function beginPass() {
