@@ -252,15 +252,15 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 }
 #spotifyPlayerHint { margin-top: 0 }
 #retrySpotify { justify-self: center }
-</style>
+#homeMenu{max-width:630px;margin:24px auto;display:grid;gap:14px}#homeMenu button{text-align:left;padding:24px;font-size:clamp(1.3rem,5vw,2rem);font-weight:900}#homeMenu small{display:block;font-size:.85rem;color:var(--muted);margin-top:8px}#homeButton{margin:12px auto;display:block}#laps{max-height:150px;overflow:auto;text-align:center} </style>
 <main>
-<header><h1>Intervalltimer</h1><div class="toolbar" id="timerToolbar" hidden><button id="fullscreen" type="button">Helskärm</button></div></header>
-<div class="setup-shell">
+<header><h1 id="modeTitle">Training Timer</h1><div class="toolbar" id="timerToolbar" hidden><button id="fullscreen" type="button">Helskärm</button></div></header>
+<div id="homeMenu"><button data-mode="interval">↻ INTERVALLPASS<small>KÖR · PAUS · RUNDOR</small></button><button data-mode="timer">◷ TIMER<small>Nedräkning från vald tid</small></button><button data-mode="stopwatch">⏱ STOPWATCH<small>Tidtagning och mellantider</small></button></div><button id="homeButton" type="button" hidden>⌂ HEM</button><div class="setup-shell" id="modeShell" hidden>
 <form id="settings" class="setup">
 <p id="stepLabel" class="step-label">Steg 1 av 3</p>
 <section id="stepWorkout">
 <h2 tabindex="-1">Välj pass</h2>
-<fieldset id="times">
+<div id="simpleSetup" hidden><div id="countdownFields" class="fields"><label>Timmar<input id="hours" type="number" min="0" max="99" value="0"></label><label>Minuter<input id="minutes" type="number" min="0" max="59" value="5"></label><label>Sekunder<input id="seconds" type="number" min="0" max="59" value="0"></label></div><p id="stopwatchHint" hidden>Tidtagningen börjar på 00:00.</p></div><fieldset id="times">
 <label class="label" for="preset">Färdiga pass</label>
 <select id="preset" required>
 <option value="" selected disabled>Välj ett pass</option>
@@ -289,7 +289,7 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <h2 tabindex="-1">Välj musik</h2>
 <label class="label" for="source">Musik under KÖR</label>
 <select id="source">
-<option value="mix">Färdiga mixar</option>
+<option value="mix">Färdiga mixar</option><option value="none">Ingen musik</option>
 <option value="spotify">Spotify</option>
 </select>
 <div id="mixMusic">
@@ -334,7 +334,7 @@ input[type=checkbox] { accent-color: var(--lime); width: 18px; height: 18px }
 <button type="button" id="skipBack" aria-label="Hoppa 10 sekunder bakåt" disabled>« 10 s</button>
 <button type="button" id="skipForward" aria-label="Hoppa 10 sekunder framåt" disabled>10 s »</button>
 </div>
-<p id="track" hidden></p>
+<button id="lapButton" type="button" hidden>Mellantid</button><div id="laps" hidden></div><p id="track" hidden></p>
 <p id="musicNotice" role="status" hidden></p>
 <button type="button" id="retrySpotify" aria-controls="spotifyPlayer" hidden>Visa Spotify-spelaren</button>
 <p id="notice" role="status" hidden></p>
@@ -354,7 +354,7 @@ const byId = id => document.getElementById(id);
 const form = byId('settings');
 const screen = byId('screen');
 const setupSteps = ['stepWorkout', 'stepMusic', 'stepVoice'].map(byId);
-let setupStep = 0;
+let setupStep = 0, mode = "interval", atHome = true, lapTimes = [];
 
 function showSetupStep(step) {
   if (setupStep === 1 && step !== 1 && spotifyReady && source.value === 'spotify') {
@@ -381,6 +381,13 @@ const workSeconds = byId('workSec');
 const format = seconds => [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 let settings, phase = 'ready', round = 1, elapsed = 0, startedAt = null;
 function readSettings() {
+  if (mode !== 'interval') {
+    const fields = ['hours','minutes','seconds'].map(byId);
+    const duration = fields[0].valueAsNumber*3600+fields[1].valueAsNumber*60+fields[2].valueAsNumber;
+    fields[2].setCustomValidity(mode==='timer' && !(duration>0) ? 'Välj minst en sekund.' : '');
+    if(mode==='timer' && (!fields.every(f=>f.checkValidity()) || !(duration>0))) return;
+    return {work:mode==='stopwatch'?0:duration,rest:0,rounds:1,total:mode==='stopwatch'?Infinity:duration};
+  }
   const work = 60 * byId('workMin').valueAsNumber + workSeconds.valueAsNumber;
   const rest = 60 * byId('restMin').valueAsNumber + byId('restSec').valueAsNumber;
   const rounds = byId('rounds').valueAsNumber;
@@ -689,12 +696,12 @@ const spotifyPlayer = byId('spotifyPlayer');
 let showSpotifyDuringPass = false;
 
 function updateSpotifyPlayerVisibility() {
-  const relevantStep = form.hidden ? showSpotifyDuringPass : setupStep === 1;
+  const relevantStep = !atHome && (form.hidden ? showSpotifyDuringPass : setupStep === 1);
   spotifyPlayer.hidden = source.value !== 'spotify' || !spotifyReady || !relevantStep;
 }
 
 function wantsMusic() {
-  return phase === 'work' && startedAt !== null;
+  return source.value !== 'none' && phase === 'work' && startedAt !== null;
 }
 
 function requestSpotifyPlayback() {
@@ -907,6 +914,8 @@ function render(now = performance.now()) {
   const previousRound = round;
   if (phase === 'ready' || phase === 'intro') {
     remaining = settings?.work ?? 0;
+  } else if (mode === "stopwatch") {
+    next = "work"; remaining = passed;
   } else if (passed >= settings.total) {
     next = 'done';
     startedAt = null;
@@ -932,17 +941,23 @@ function render(now = performance.now()) {
   const label = {ready:'REDO', intro:'GÖR DIG REDO', work:'KÖR', rest:'PAUS', done:'KLART'}[phase];
   const status = active || phase === 'ready' || phase === 'intro' || phase === 'done' ? label : label + ' · FRYST';
   if (byId('status').textContent !== status) byId('status').textContent = status;
-  const secondsLeft = Math.ceil(remaining);
-  screen.toggleAttribute('data-countdown', startedAt !== null &&
+  const secondsLeft = mode === "stopwatch" ? Math.floor(remaining) : Math.ceil(remaining);
+  screen.toggleAttribute('data-countdown', mode !== "stopwatch" && startedAt !== null &&
     (phase === 'work' || phase === 'rest') && secondsLeft >= 1 && secondsLeft <= 5);
   byId('clock').textContent = format(secondsLeft);
   byId('round').textContent = settings ? 'Runda ' + (phase === 'done' ? settings.rounds : round) + ' / ' + settings.rounds : 'Runda –';
   byId('total').textContent = settings ? 'Totalt kvar ' + format(Math.max(0, Math.ceil(settings.total - passed))) : 'Totalt kvar –';
   byId('progress').value = settings ? Math.min(1, passed / settings.total) : 0;
   byId('toggle').textContent = startedAt !== null ? 'Frys timern' : phase === 'done' ? 'Starta om' : phase === 'ready' ? 'Starta' : 'Fortsätt';
+  if(mode !== 'interval') {
+    byId('round').textContent = mode==='timer'?'NEDRÄKNING':'TIDTAGNING';
+    byId('total').textContent = '';
+    byId('progress').hidden = mode==='stopwatch';
+  } else byId('progress').hidden=false;
+  byId('lapButton').disabled = startedAt===null;
   byId('toggle').disabled = phase === 'intro';
   if (phase === 'intro') byId('toggle').textContent = 'Spelar intro…';
-  byId('times').disabled = phase === 'intro' || phase === 'work' || phase === 'rest';
+  byId('times').disabled = mode !== 'interval' || phase === 'intro' || phase === 'work' || phase === 'rest';
   byId('reset').disabled = phase === 'ready';
   byId('skipBack').disabled = phase === 'ready' || phase === 'intro';
   byId('skipForward').disabled = phase === 'ready' || phase === 'intro' || phase === 'done';
@@ -1027,6 +1042,7 @@ form.addEventListener('submit', event => {
   syncMusic();
 });
 function reset() {
+  lapTimes=[]; byId("laps").replaceChildren();
   showSpotifyDuringPass = false;
   updateSpotifyPlayerVisibility();
   stopVoiceCue();
@@ -1060,6 +1076,27 @@ byId('fullscreen').addEventListener('click', async () => {
   }
 });
 byId('exit').addEventListener('click', () => document.exitFullscreen());
+function chooseMode(next) {
+  mode=next; atHome=false;
+  byId('homeMenu').hidden=true; byId('homeButton').hidden=false; byId('modeShell').hidden=false;
+  byId('modeTitle').textContent={interval:'Intervalltimer',timer:'Timer',stopwatch:'Stopwatch'}[mode];
+  byId('times').hidden=mode!=='interval'; byId('times').disabled=mode!=='interval';
+  byId('simpleSetup').hidden=mode==='interval'; byId('countdownFields').hidden=mode!=='timer';
+  ['hours','minutes','seconds'].forEach(id=>{byId(id).disabled=mode!=='timer';byId(id).setCustomValidity('');});
+  byId('stopwatchHint').hidden=mode!=='stopwatch';
+  byId('stepWorkout').querySelector('h2').textContent=mode==='interval'?'Välj pass':mode==='timer'?'Ställ in tid':'Stopwatch';
+  byId('lapButton').hidden=byId('laps').hidden=mode!=='stopwatch';
+  document.querySelector('.jump-actions').hidden=mode==='stopwatch';
+  form.hidden=false; byId('timerView').hidden=true; byId('timerToolbar').hidden=true;
+  reset(); showSetupStep(0);
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>chooseMode(b.dataset.mode));
+byId('homeButton').onclick=()=>{
+  if((startedAt!==null || phase==='intro') && !confirm('Avsluta pågående pass?'))return;
+  atHome=true; reset(); byId('modeShell').hidden=true; byId('homeMenu').hidden=false; byId('homeButton').hidden=true; byId('timerToolbar').hidden=true; byId('modeTitle').textContent='Training Timer'; updateSpotifyPlayerVisibility();
+};
+byId('lapButton').onclick=()=>{if(startedAt===null)return;const t=elapsed+(performance.now()-startedAt)/1000; const prev=lapTimes.at(-1)||0;lapTimes.push(t);const row=document.createElement('p');row.textContent='Varv '+lapTimes.length+' · '+format(Math.floor(t-prev))+' · Totalt '+format(Math.floor(t));byId('laps').prepend(row);};
+['hours','minutes','seconds'].forEach(id=>byId(id).addEventListener('input',()=>{byId('seconds').setCustomValidity('');}));
 reset();
 setInterval(() => { if (startedAt !== null) render(); }, 50);
 </script>
